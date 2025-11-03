@@ -18,7 +18,9 @@ import random
 import string
 import time
 import types
-import Tkinter
+import tkinter as tk
+import tkinter.messagebox as tkMessageBox
+import _tkinter
 
 _Windows = sys.platform == 'win32'  # True if on Win95/98/NT
 
@@ -36,7 +38,7 @@ def formatColor(r, g, b):
     return '#%02x%02x%02x' % (int(r * 255), int(g * 255), int(b * 255))
 
 def colorToVector(color):
-    return map(lambda x: int(x, 16) / 256.0, [color[1:3], color[3:5], color[5:7]])
+    return [int(x, 16) / 256.0 for x in [color[1:3], color[3:5], color[5:7]]]
 
 if _Windows:
     _canvas_tfonts = ['times new roman', 'lucida console']
@@ -68,14 +70,14 @@ def begin_graphics(width=640, height=480, color=formatColor(0, 0, 0), title=None
     _bg_color = color
 
     # Create the root window
-    _root_window = Tkinter.Tk()
+    _root_window = tk.Tk()
     _root_window.protocol('WM_DELETE_WINDOW', _destroy_window)
     _root_window.title(title or 'Graphics Window')
     _root_window.resizable(0, 0)
 
     # Create the canvas object
     try:
-        _canvas = Tkinter.Canvas(_root_window, width=width, height=height)
+        _canvas = tk.Canvas(_root_window, width=width, height=height)
         _canvas.pack()
         draw_background()
         _canvas.update()
@@ -147,8 +149,8 @@ def end_graphics():
             sleep(1)
             if _root_window != None:
                 _root_window.destroy()
-        except SystemExit, e:
-            print 'Ending graphics raised an exception:', e
+        except SystemExit as e:
+            print(('Ending graphics raised an exception:', e))
     finally:
         _root_window = None
         _canvas = None
@@ -194,7 +196,7 @@ def circle(pos, r, outlineColor, fillColor, endpoints=None, style='pieslice', wi
 def image(pos, file="../../blueghost.gif"):
     x, y = pos
     # img = PhotoImage(file=file)
-    return _canvas.create_image(x, y, image = Tkinter.PhotoImage(file=file), anchor = Tkinter.NW)
+    return _canvas.create_image(x, y, image = tk.PhotoImage(file=file), anchor = tk.NW)
 
 
 def refresh():
@@ -287,16 +289,26 @@ def _clear_keys(event=None):
     _keyswaiting = {}
     _got_release = None
 
-def keys_pressed(d_o_e=Tkinter.tkinter.dooneevent,
-                 d_w=Tkinter.tkinter.DONT_WAIT):
-    d_o_e(d_w)
+def _dooneevent():
+    """Try to process one Tk event without blocking; fallback to root.update()."""
+    try:
+        _tkinter.dooneevent(_tkinter.DONT_WAIT)
+    except Exception:
+        if _root_window:
+            try:
+                _root_window.update()
+            except Exception:
+                pass
+
+def keys_pressed():
+    _dooneevent()
     if _got_release:
-        d_o_e(d_w)
-    return _keysdown.keys()
+        _dooneevent()
+    return list(_keysdown.keys())
 
 def keys_waiting():
     global _keyswaiting
-    keys = _keyswaiting.keys()
+    keys = list(_keyswaiting.keys())
     _keyswaiting = {}
     return keys
 
@@ -309,11 +321,9 @@ def wait_for_keys():
         sleep(0.05)
     return keys
 
-def remove_from_screen(x,
-                       d_o_e=Tkinter.tkinter.dooneevent,
-                       d_w=Tkinter.tkinter.DONT_WAIT):
+def remove_from_screen(x):
     _canvas.delete(x)
-    d_o_e(d_w)
+    _dooneevent()
 
 def _adjust_coords(coord_list, x, y):
     for i in range(0, len(coord_list), 2):
@@ -321,54 +331,57 @@ def _adjust_coords(coord_list, x, y):
         coord_list[i + 1] = coord_list[i + 1] + y
     return coord_list
 
-def move_to(object, x, y=None,
-            d_o_e=Tkinter.tkinter.dooneevent,
-            d_w=Tkinter.tkinter.DONT_WAIT):
+def move_to(object, x, y=None, lift=False):
     if y is None:
-        try: x, y = x
-        except: raise  'incomprehensible coordinates'
+        try:
+            x, y = x
+        except:
+            raise Exception('incomprehensible coordinates')
 
+    # Tính lại toàn bộ tọa độ để dịch về vị trí (x, y)
     horiz = True
     newCoords = []
-    current_x, current_y = _canvas.coords(object)[0:2] # first point
-    for coord in  _canvas.coords(object):
+    current_x, current_y = _canvas.coords(object)[0:2]  # điểm đầu tiên
+    for coord in _canvas.coords(object):
         if horiz:
             inc = x - current_x
         else:
             inc = y - current_y
         horiz = not horiz
-
         newCoords.append(coord + inc)
 
     _canvas.coords(object, *newCoords)
-    d_o_e(d_w)
+    _dooneevent()
+    if lift:
+        _canvas.tag_raise(object)
 
-def move_by(object, x, y=None,
-            d_o_e=Tkinter.tkinter.dooneevent,
-            d_w=Tkinter.tkinter.DONT_WAIT, lift=False):
+
+def move_by(object, x, y=None, lift=False):
     if y is None:
-        try: x, y = x
-        except: raise Exception, 'incomprehensible coordinates'
+        try:
+            x, y = x
+        except:
+            raise Exception('incomprehensible coordinates')
 
+    # Dịch tương đối theo (x, y)
     horiz = True
     newCoords = []
-    for coord in  _canvas.coords(object):
+    for coord in _canvas.coords(object):
         if horiz:
             inc = x
         else:
             inc = y
         horiz = not horiz
-
         newCoords.append(coord + inc)
 
     _canvas.coords(object, *newCoords)
-    d_o_e(d_w)
+    _dooneevent()
     if lift:
         _canvas.tag_raise(object)
 
 def writePostscript(filename):
     "Writes the current canvas to a postscript file."
-    psfile = file(filename, 'w')
+    psfile = open(filename, 'w')
     psfile.write(_canvas.postscript(pageanchor='sw',
                      y='0.c',
                      x='0.c'))
