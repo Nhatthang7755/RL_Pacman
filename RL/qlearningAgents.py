@@ -17,7 +17,7 @@ from learningAgents import ReinforcementAgent
 from featureExtractors import *
 
 import random,util,math
-
+import os, pickle, math
 class QLearningAgent(ReinforcementAgent):
     """
       Q-Learning Agent
@@ -67,39 +67,21 @@ class QLearningAgent(ReinforcementAgent):
             return 0.0
 
     def computeActionFromQValues(self, state):
-        """
-          Compute the best action to take in a state.  Note that if there
-          are no legal actions, which is the case at the terminal state,
-          you should return None.
-        """
-        legal_actions = self.getLegalActions(state) #all the legal actions
-
-        value = self.getValue(state)
-        for action in legal_actions:
-            if (value == self.getQValue(state, action)):
-                return action
+        legal_actions = self.getLegalActions(state)
+        if not legal_actions:
+            return None
+        # lấy Q tốt nhất
+        best = self.getValue(state)
+        best_actions = [a for a in legal_actions if self.getQValue(state, a) == best]
+        return random.choice(best_actions)
 
     def getAction(self, state):
-        """
-          Compute the action to take in the current state.  With
-          probability self.epsilon, we should take a random action and
-          take the best policy action otherwise.  Note that if there are
-          no legal actions, which is the case at the terminal state, you
-          should choose None as the action.
-
-          HINT: You might want to use util.flipCoin(prob)
-          HINT: To pick randomly from a list, use random.choice(list)
-        """
-        # Pick Action
         legalActions = self.getLegalActions(state)
-        action = None
-
-        if (util.flipCoin(self.epsilon)):
-            action = random.choice(legalActions)
-        else:
-            action = self.getPolicy(state)
-
-        return action
+        if not legalActions:
+            return None
+        if util.flipCoin(self.epsilon):
+            return random.choice(legalActions)
+        return self.getPolicy(state)
 
     def update(self, state, action, nextState, reward):
         """
@@ -122,35 +104,59 @@ class QLearningAgent(ReinforcementAgent):
 
 
 class PacmanQAgent(QLearningAgent):
-    "Exactly the same as QLearningAgent, but with different default parameters"
+    def __init__(self, epsilon=0.05, gamma=0.8, alpha=0.2, numTraining=0,
+                 save=None, load=None,
+                 eps_init=None, eps_final=None, eps_decay=None,
+                 alpha_init=None, alpha_final=None, alpha_decay=None,
+                 **args):
 
-    def __init__(self, epsilon=0.05,gamma=0.8,alpha=0.2, numTraining=0, **args):
-        """
-        These default parameters can be changed from the pacman.py command line.
-        For example, to change the exploration rate, try:
-            python pacman.py -p PacmanQLearningAgent -a epsilon=0.1
+        QLearningAgent.__init__(self, epsilon=epsilon, gamma=gamma,
+                                alpha=alpha, numTraining=numTraining, **args)
+        self.index = 0
+        self.saveFile, self.loadFile = save, load
 
-        alpha    - learning rate
-        epsilon  - exploration rate
-        gamma    - discount factor
-        numTraining - number of training episodes, i.e. no learning after these many episodes
-        """
-        args['epsilon'] = epsilon
-        args['gamma'] = gamma
-        args['alpha'] = alpha
-        args['numTraining'] = numTraining
-        self.index = 0  # This is always Pacman
-        QLearningAgent.__init__(self, **args)
+        if self.loadFile and os.path.exists(self.loadFile):
+            try:
+                with open(self.loadFile, "rb") as f:
+                    self.QValues = pickle.load(f)
+                print(f"[PacmanQAgent] Loaded Q-table from {self.loadFile}")
+            except Exception as e:
+                print("[PacmanQAgent] Load failed:", e)
 
-    def getAction(self, state):
-        """
-        Simply calls the getAction method of QLearningAgent and then
-        informs parent of action for Pacman.  Do not change or remove this
-        method.
-        """
-        action = QLearningAgent.getAction(self,state)
-        self.doAction(state,action)
-        return action
+        # ---- ÉP KIỂU VỀ float ----
+        def _f(x): 
+            return float(x) if x is not None else None
+
+        # đảm bảo các tham số base cũng là float
+        self.epsilon = float(self.epsilon)
+        self.alpha   = float(self.alpha)
+        self.discount = float(self.discount)
+
+        self.eps_init   = _f(eps_init)   or self.epsilon
+        self.eps_final  = _f(eps_final)  or self.epsilon
+        self.eps_decay  = _f(eps_decay)  # có thể None
+
+        self.alpha_init  = _f(alpha_init)  or self.alpha
+        self.alpha_final = _f(alpha_final) or self.alpha
+        self.alpha_decay = _f(alpha_decay)
+
+    def startEpisode(self):
+        ReinforcementAgent.startEpisode(self)
+        if self.eps_decay is not None:
+            self.epsilon = max(self.eps_final, self.epsilon * self.eps_decay)
+        if self.alpha_decay is not None:
+            self.alpha = max(self.alpha_final, self.alpha * self.alpha_decay)
+
+    def final(self, state):
+        QLearningAgent.final(self, state)
+        if self.episodesSoFar == self.numTraining and self.saveFile:
+            try:
+                with open(self.saveFile, "wb") as f:
+                    pickle.dump(self.QValues, f)
+                print(f"[PacmanQAgent] Saved Q-table to {self.saveFile}")
+            except Exception as e:
+                print("[PacmanQAgent] Save failed:", e)
+   
 
 
 class ApproximateQAgent(PacmanQAgent):

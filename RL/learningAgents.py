@@ -219,17 +219,35 @@ class ReinforcementAgent(ValueEstimationAgent):
             print(('Beginning %d episodes of Training' % (self.numTraining)))
 
     def final(self, state):
-        """
-          Called by Pacman game at the terminal state
-        """
-        deltaReward = state.getScore() - self.lastState.getScore()
-        self.observeTransition(self.lastState, self.lastAction, state, deltaReward)
+
+        # 1) Bảo vệ state/lastState có thể None
+        if state is None:
+            state = self.lastState
+
+        # Nếu vẫn không có state hợp lệ thì kết thúc gọn
+        if state is None:
+            self.stopEpisode()
+            # đảm bảo biến thống kê tồn tại
+            if 'episodeStartTime' not in self.__dict__:
+                self.episodeStartTime = time.time()
+            if 'lastWindowAccumRewards' not in self.__dict__:
+                self.lastWindowAccumRewards = 0.0
+            # không cộng điểm vì không có state
+            return
+
+        last_score = self.lastState.getScore() if self.lastState is not None else 0.0
+        deltaReward = state.getScore() - last_score
+
+        # 2) Chỉ ghi nhận transition nếu có đủ lastState & lastAction
+        if (self.lastState is not None) and (self.lastAction is not None):
+            self.observeTransition(self.lastState, self.lastAction, state, deltaReward)
+
         self.stopEpisode()
 
-        # Make sure we have this var
-        if not 'episodeStartTime' in self.__dict__:
+        # ---- phần còn lại giữ nguyên như cũ ----
+        if 'episodeStartTime' not in self.__dict__:
             self.episodeStartTime = time.time()
-        if not 'lastWindowAccumRewards' in self.__dict__:
+        if 'lastWindowAccumRewards' not in self.__dict__:
             self.lastWindowAccumRewards = 0.0
         self.lastWindowAccumRewards += state.getScore()
 
@@ -239,20 +257,18 @@ class ReinforcementAgent(ValueEstimationAgent):
             windowAvg = self.lastWindowAccumRewards / float(NUM_EPS_UPDATE)
             if self.episodesSoFar <= self.numTraining:
                 trainAvg = self.accumTrainRewards / float(self.episodesSoFar)
-                print(('\tCompleted %d out of %d training episodes' % (
-                       self.episodesSoFar,self.numTraining)))
-                print(('\tAverage Rewards over all training: %.2f' % (
-                        trainAvg)))
+                print(('\tCompleted %d out of %d training episodes' % (self.episodesSoFar, self.numTraining)))
+                print(('\tAverage Rewards over all training: %.2f' % (trainAvg)))
             else:
                 testAvg = float(self.accumTestRewards) / (self.episodesSoFar - self.numTraining)
                 print(('\tCompleted %d test episodes' % (self.episodesSoFar - self.numTraining)))
                 print(('\tAverage Rewards over testing: %.2f' % testAvg))
-            print(('\tAverage Rewards for last %d episodes: %.2f'  % (
-                    NUM_EPS_UPDATE,windowAvg)))
+            print(('\tAverage Rewards for last %d episodes: %.2f' % (NUM_EPS_UPDATE, windowAvg)))
             print(('\tEpisode took %.2f seconds' % (time.time() - self.episodeStartTime)))
             self.lastWindowAccumRewards = 0.0
             self.episodeStartTime = time.time()
 
         if self.episodesSoFar == self.numTraining:
             msg = 'Training Done (turning off epsilon and alpha)'
-            print(('%s\n%s' % (msg,'-' * len(msg))))
+            print(('%s\n%s' % (msg, '-' * len(msg))))
+
